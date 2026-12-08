@@ -1,1 +1,54 @@
-.
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <title>สร้างพื้น 3D</title>
+    <style>
+        body { margin: 0; overflow: hidden; }
+    </style>
+    <script src="https://cloudflare.com"></script>
+</head>
+<body>
+
+    <script>
+        // 1. สร้างฉากและสีท้องฟ้า
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87ceeb); // สีฟ้าอ่อน
+
+        // 2. ตั้งค่ากล้อง (ตำแหน่งมองจากมุมสูงลงมาที่พื้น)
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 5, 10);
+        camera.lookAt(0, 0, 0);
+
+        // 3. ตัวเรนเดอร์ภาพ 3D
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // 4. เพิ่มแสงสว่าง
+        const light = new THREE.DirectionalLight(0xffffff, 1);
+        light.position.set(10, 20, 10);
+        scene.add(light);
+        scene.add(new THREE.AmbientLight(0x606060));
+
+        // 5. สร้างพื้น (ขนาด 30x30 สีเขียว)
+        const floorGeo = new THREE.PlaneGeometry(30, 30);
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0x3b8c3b });
+        const floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.rotation.x = -Math.PI / 2; // หมุนแผ่นพื้นให้นอนราบ
+        scene.add(floor);
+
+        // 6. เพิ่มเส้นตารางบนพื้น (ช่วยให้กะระยะในโลก 3D ง่ายขึ้น)
+        const grid = new THREE.GridHelper(30, 30);
+        scene.add(grid);
+
+        // 7. สั่งแสดงผลภาพ
+        function animate() {
+            requestAnimationFrame(animate);
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+
+</body>
+</html>
