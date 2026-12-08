@@ -12,15 +12,18 @@
 </head>
 <body>
     <div id="status">
-        ✅ อัปเกรดระบบควบคุมแล้ว!<br>
+        ✅ ปิดเมนูคลิกขวาแล้ว!<br>
         ⌨️ กด <b>W A S D</b> (หรือปุ่มลูกศร) เพื่อเดิน<br>
-        🖱️ <b>คลิกเมาส์ค้างแล้วลาก</b> เพื่อหมุนมุมกล้อง 360°
+        🖱️ <b>คลิกขวา (หรือคลิกซ้าย) ค้างแล้วลาก</b> เพื่อหมุนกล้อง
     </div>
     <canvas id="glCanvas"></canvas>
 
     <script>
         const canvas = document.getElementById("glCanvas");
         const gl = canvas.getContext("webgl");
+
+        // ปิดเมนูคลิกขวาของเบราว์เซอร์ไม่ให้เด้งมากวนใจ
+        window.addEventListener("contextmenu", (e) => e.preventDefault());
 
         function resize() {
             canvas.width = window.innerWidth;
@@ -121,22 +124,24 @@
         const uView = gl.getUniformLocation(program, "uView");
         const uOffset = gl.getUniformLocation(program, "uOffset");
 
-        // 3. ระบบรับปุ่มกดแบบ e.code (แก้ปัญหาเผลอเปิดคีย์บอร์ดภาษาไทย)
+        // 3. ระบบรับปุ่มกด
         const keys = {};
         window.addEventListener("keydown", (e) => keys[e.code] = true);
         window.addEventListener("keyup", (e) => keys[e.code] = false);
 
-        // 4. ระบบหมุนกล้องด้วยเมาส์
-        let camYaw = 0;      // มุมหมุนซ้าย-ขวา
-        let camPitch = 0.45; // มุมก้ม-เงย
+        // 4. ระบบหมุนกล้องด้วยเมาส์ (รองรับทั้งคลิกซ้ายและคลิกขวา)
+        let camYaw = 0;
+        let camPitch = 0.45;
         let isDragging = false;
         let lastMouseX = 0;
         let lastMouseY = 0;
 
         canvas.addEventListener("mousedown", (e) => {
-            isDragging = true;
-            lastMouseX = e.clientX;
-            lastMouseY = e.clientY;
+            if (e.button === 0 || e.button === 2) { // 0 = คลิกซ้าย, 2 = คลิกขวา
+                isDragging = true;
+                lastMouseX = e.clientX;
+                lastMouseY = e.clientY;
+            }
         });
         window.addEventListener("mouseup", () => isDragging = false);
         window.addEventListener("mousemove", (e) => {
@@ -148,7 +153,6 @@
 
             camYaw -= dx * 0.008;
             camPitch += dy * 0.008;
-            // จำกัดมุมก้ม-เงย ไม่ให้กล้องมุดลงใต้ดินหรือตีลังกา
             camPitch = Math.max(0.1, Math.min(1.4, camPitch));
         });
 
@@ -197,7 +201,6 @@
         }
 
         function render() {
-            // คำนวณทิศทางการเดินให้สัมพันธ์กับมุมกล้องที่หันอยู่
             const forwardX = -Math.sin(camYaw);
             const forwardZ = -Math.cos(camYaw);
             const rightX = Math.cos(camYaw);
@@ -211,21 +214,18 @@
             if (keys["KeyA"] || keys["ArrowLeft"])  { moveX -= rightX;   moveZ -= rightZ; }
             if (keys["KeyD"] || keys["ArrowRight"]) { moveX += rightX;   moveZ += rightZ; }
 
-            // ปรับความเร็วไม่ให้เดินเฉียงเร็วกว่าเดินตรง
             const moveLen = Math.hypot(moveX, moveZ);
             if (moveLen > 0) {
                 playerX += (moveX / moveLen) * speed;
                 playerZ += (moveZ / moveLen) * speed;
             }
 
-            // กันตกขอบสนาม
             playerX = Math.max(-size + 1, Math.min(size - 1, playerX));
             playerZ = Math.max(-size + 1, Math.min(size - 1, playerZ));
 
             gl.clearColor(0.53, 0.81, 0.92, 1.0);
             gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-            // คำนวณตำแหน่งกล้องรอบตัวละคร
             const camDist = 11;
             const camX = playerX + camDist * Math.sin(camYaw) * Math.cos(camPitch);
             const camY = 0.8 + camDist * Math.sin(camPitch);
