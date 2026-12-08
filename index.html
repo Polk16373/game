@@ -7,8 +7,8 @@
         body { margin: 0; overflow: hidden; background-color: #87ceeb; font-family: sans-serif; }
         #status { position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.6); color: white; padding: 8px 12px; border-radius: 5px; }
     </style>
-    <!-- เปลี่ยนมาใช้ unpkg ที่โหลดเสถียรขึ้น -->
-    <script src="https://unpkg.com"></script>
+    <!-- เรียกใช้ไฟล์ three.min.js จากใน GitHub ของเราเอง -->
+    <script src="./three.min.js"></script>
 </head>
 <body>
 
@@ -17,9 +17,8 @@
     <script>
         const statusDiv = document.getElementById('status');
 
-        // เช็คว่าโหลดระบบ 3D สำเร็จไหม
         if (typeof THREE === 'undefined') {
-            statusDiv.innerHTML = "❌ โหลดระบบ 3D ไม่สำเร็จ (เช็คอินเทอร์เน็ตหรือลองรีเฟรช)";
+            statusDiv.innerHTML = "❌ ยังหาไฟล์ three.min.js ไม่เจอ (เช็คชื่อไฟล์ใน GitHub)";
             statusDiv.style.background = "red";
         } else {
             try {
