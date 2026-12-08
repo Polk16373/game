@@ -2,15 +2,28 @@
 <html lang="th">
 <head>
 <meta charset="UTF-8">
-<title>เกม 3D - ตัวละคร Roblox</title>
+<title>เกม 3D - สกิลต่อย</title>
 <style>
   body { margin: 0; overflow: hidden; background: #87ceeb; font-family: sans-serif; user-select: none; }
   canvas { display: block; width: 100vw; height: 100vh; cursor: grab; }
   #ui { position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.65); color: #fff; padding: 10px 14px; border-radius: 5px; pointer-events: none; line-height: 1.5; }
+  #skillbar { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; }
+  .slot { width: 65px; height: 65px; background: rgba(0,0,0,0.75); border: 2px solid #fff; border-radius: 8px; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: bold; position: relative; overflow: hidden; }
+  .cd { position: absolute; bottom: 0; left: 0; width: 100%; height: 0%; background: rgba(255, 50, 50, 0.6); transition: height 0.05s linear; }
 </style>
 </head>
 <body>
-<div id="ui">✅ ตัวละคร Roblox พร้อมแล้ว!<br>⌨️ <b>W A S D</b> เดิน | 🖱️ <b>คลิกขวา/ซ้ายลาก</b> หมุนกล้อง</div>
+<div id="ui">
+  ⌨️ <b>W A S D</b> เดิน | 🖱️ <b>คลิกขวา/ซ้ายลาก</b> หมุนกล้อง<br>
+  🥊 กดเลข <b>[ 1 ]</b> เพื่อใช้สกิลต่อย! | 💥 ดาเมจรวม: <b id="dmg">0</b>
+</div>
+<div id="skillbar">
+  <div class="slot">
+    <div id="cd1" class="cd"></div>
+    <span style="font-size: 22px;">👊</span>
+    <span style="font-size: 11px;">[1] ต่อย</span>
+  </div>
+</div>
 <canvas id="c"></canvas>
 <script>
 const canvas = document.getElementById("c"), gl = canvas.getContext("webgl");
@@ -18,12 +31,12 @@ window.addEventListener("contextmenu", e => e.preventDefault());
 const resize = () => { canvas.width = innerWidth; canvas.height = innerHeight; gl.viewport(0, 0, canvas.width, canvas.height); };
 window.addEventListener("resize", resize); resize();
 
-const vs = `attribute vec3 aPos, aCol; varying vec3 vCol; uniform mat4 uP, uV; uniform vec3 uOff, uPart; uniform float uRot, uSw;
+const vs = `attribute vec3 aPos, aCol; varying vec3 vCol; uniform mat4 uP, uV; uniform vec3 uOff, uPart; uniform float uRot, uSw, uFlash;
 void main() {
   float cS = cos(uSw), sS = sin(uSw), cR = cos(uRot), sR = sin(uRot);
   vec3 p = vec3(aPos.x, aPos.y*cS - aPos.z*sS, aPos.y*sS + aPos.z*cS) + uPart;
   gl_Position = uP * uV * vec4(vec3(p.x*cR + p.z*sR, p.y, -p.x*sR + p.z*cR) + uOff, 1.0);
-  vCol = aCol;
+  vCol = mix(aCol, vec3(1.0, 1.0, 1.0), uFlash);
 }`;
 const fs = `precision mediump float; varying vec3 vCol; void main() { gl_FragColor = vec4(vCol, 1.0); }`;
 
@@ -36,39 +49,53 @@ gl.linkProgram(prog); gl.useProgram(prog);
 
 const buf = d => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(d), gl.STATIC_DRAW); return b; };
 
-// สร้างพื้นและเส้นตาราง
+// พื้นและเส้นตาราง
 const S = 20, g = [0.23, 0.55, 0.23], w = [0.85, 0.95, 0.85];
 const floorB = buf([-S,0,-S,...g, S,0,-S,...g, -S,0,S,...g, -S,0,S,...g, S,0,-S,...g, S,0,S,...g]);
 let lines = [];
 for (let i = -S; i <= S; i += 2) lines.push(i,0.02,-S,...w, i,0.02,S,...w, -S,0.02,i,...w, S,0.02,i,...w);
 const gridB = buf(lines);
 
-// ฟังก์ชันสร้างกล่อง 3D
 function box(W, H, D, pivY, c) {
   const x = W/2, z = D/2, y0 = -pivY, y1 = H - pivY;
   const c1 = c, c2 = c.map(v => v*0.85), c3 = c.map(v => v*0.7);
   const quad = (p1,p2,p3,p4,col) => [...p1,...col,...p2,...col,...p3,...col, ...p1,...col,...p3,...col,...p4,...col];
   return buf([
-    ...quad([-x,y0,-z],[-x,y1,-z],[x,y1,-z],[x,y0,-z], c2), // หน้า
-    ...quad([x,y0,z],[x,y1,z],[-x,y1,z],[-x,y0,z], c2),     // หลัง
-    ...quad([-x,y1,-z],[-x,y1,z],[x,y1,z],[x,y1,-z], c1),   // บน
-    ...quad([-x,y0,z],[-x,y0,-z],[x,y0,-z],[x,y0,z], c3),   // ล่าง
-    ...quad([x,y0,-z],[x,y1,-z],[x,y1,z],[x,y0,z], c3),     // ขวา
-    ...quad([-x,y0,z],[-x,y1,z],[-x,y1,-z],[-x,y0,-z], c3)  // ซ้าย
+    ...quad([-x,y0,-z],[-x,y1,-z],[x,y1,-z],[x,y0,-z], c2),
+    ...quad([x,y0,z],[x,y1,z],[-x,y1,z],[-x,y0,z], c2),
+    ...quad([-x,y1,-z],[-x,y1,z],[x,y1,z],[x,y1,-z], c1),
+    ...quad([-x,y0,z],[-x,y0,-z],[x,y0,-z],[x,y0,z], c3),
+    ...quad([x,y0,-z],[x,y1,-z],[x,y1,z],[x,y0,z], c3),
+    ...quad([-x,y0,z],[-x,y1,z],[-x,y1,-z],[-x,y0,-z], c3)
   ]);
 }
 
+// โมเดลตัวละครและหุ่นซ้อม
 const headB  = box(0.65, 0.65, 0.65, 0, [1, 0.85, 0.2]);
 const torsoB = box(0.95, 1.05, 0.45, 0, [0.1, 0.55, 0.95]);
 const armB   = box(0.42, 1.0,  0.42, 0.95, [1, 0.85, 0.2]);
 const legB   = box(0.45, 1.0,  0.45, 1.0, [0.25, 0.75, 0.3]);
+const fxB    = box(0.6,  0.6,  0.8,  0.3, [1, 1, 1]); // เอฟเฟกต์คลื่นหมัด
+
+const dummyHeadB  = box(0.65, 0.65, 0.65, 0, [0.85, 0.85, 0.85]);
+const dummyTorsoB = box(0.95, 1.05, 0.45, 0, [0.9, 0.2, 0.2]); // หุ่นเสื้อแดง
 
 const loc = n => gl.getUniformLocation(prog, n);
 const aPos = gl.getAttribLocation(prog, "aPos"), aCol = gl.getAttribLocation(prog, "aCol");
-const uP = loc("uP"), uV = loc("uV"), uOff = loc("uOff"), uPart = loc("uPart"), uRot = loc("uRot"), uSw = loc("uSw");
+const uP = loc("uP"), uV = loc("uV"), uOff = loc("uOff"), uPart = loc("uPart"), uRot = loc("uRot"), uSw = loc("uSw"), uFlash = loc("uFlash");
 
 const keys = {};
-window.addEventListener("keydown", e => keys[e.code] = true);
+let punchTimer = 0, punchCooldown = 0, totalDmg = 0;
+
+window.addEventListener("keydown", e => {
+  keys[e.code] = true;
+  // กดเลข 1 (ทั้งแถวบนและ Numpad) เพื่อใช้สกิลต่อย
+  if ((e.code === "Digit1" || e.code === "Numpad1") && punchCooldown <= 0) {
+    punchTimer = 14;     // ระยะเวลาออกหมัด (เฟรม)
+    punchCooldown = 35;  // คูลดาวน์
+    checkPunchHit();
+  }
+});
 window.addEventListener("keyup", e => keys[e.code] = false);
 
 let yaw = 0, pitch = 0.4, drag = false, lx = 0, ly = 0;
@@ -89,15 +116,34 @@ function lookAt(eye, at) {
     -(x[0]*eye[0]+x[1]*eye[1]+x[2]*eye[2]), -(y[0]*eye[0]+y[1]*eye[1]+y[2]*eye[2]), -(z[0]*eye[0]+z[1]*eye[1]+z[2]*eye[2]), 1]);
 }
 
-function draw(b, cnt, mode, off=[0,0,0], part=[0,0,0], rot=0, sw=0) {
-  gl.uniform3fv(uOff, off); gl.uniform3fv(uPart, part); gl.uniform1f(uRot, rot); gl.uniform1f(uSw, sw);
+function draw(b, cnt, mode, off=[0,0,0], part=[0,0,0], rot=0, sw=0, flash=0) {
+  gl.uniform3fv(uOff, off); gl.uniform3fv(uPart, part); gl.uniform1f(uRot, rot); gl.uniform1f(uSw, sw); gl.uniform1f(uFlash, flash);
   gl.bindBuffer(gl.ARRAY_BUFFER, b);
   gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(aPos);
   gl.vertexAttribPointer(aCol, 3, gl.FLOAT, false, 24, 12); gl.enableVertexAttribArray(aCol);
   gl.drawArrays(mode, 0, cnt);
 }
 
-let px = 0, pz = 0, rotY = 0, wt = 0;
+let px = 0, pz = 3, rotY = 0, wt = 0;
+// ตำแหน่งและแรงกระเด็นของหุ่นซ้อม
+let dx = 0, dz = -4, dvx = 0, dvz = 0, dFlash = 0;
+
+function checkPunchHit() {
+  // จุดศูนย์กลางหมัดด้านหน้าตัวละคร
+  const hitX = px - Math.sin(rotY) * 1.6;
+  const hitZ = pz - Math.cos(rotY) * 1.6;
+  const dist = Math.hypot(hitX - dx, hitZ - dz);
+
+  if (dist < 1.8) { // ต่อยโดน!
+    totalDmg += 15;
+    document.getElementById("dmg").innerText = totalDmg;
+    dFlash = 1.0;
+    // กระเด็นไปตามทิศหมัด
+    dvx = -Math.sin(rotY) * 0.45;
+    dvz = -Math.cos(rotY) * 0.45;
+  }
+}
+
 gl.enable(gl.DEPTH_TEST);
 
 function loop() {
@@ -116,6 +162,19 @@ function loop() {
     wt += 0.22;
   } else wt = 0;
 
+  // อัปเดตคูลดาวน์และแอนิเมชันสกิลต่อย
+  if (punchTimer > 0) punchTimer--;
+  if (punchCooldown > 0) {
+    punchCooldown--;
+    document.getElementById("cd1").style.height = (punchCooldown / 35 * 100) + "%";
+  }
+
+  // อัปเดตฟิสิกส์หุ่นซ้อมเวลาโดนต่อยกระเด็น
+  dx = Math.max(-S+1, Math.min(S-1, dx + dvx));
+  dz = Math.max(-S+1, Math.min(S-1, dz + dvz));
+  dvx *= 0.85; dvz *= 0.85; // แรงเสียดทานให้ค่อยๆ หยุด
+  if (dFlash > 0) dFlash = Math.max(0, dFlash - 0.1);
+
   gl.clearColor(0.53, 0.81, 0.92, 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
@@ -126,13 +185,34 @@ function loop() {
   draw(floorB, 6, gl.TRIANGLES);
   draw(gridB, lines.length/6, gl.LINES);
 
+  // วาดหุ่นซ้อมต่อย (Dummy)
+  const dp = [dx, 0, dz];
+  draw(dummyTorsoB, 36, gl.TRIANGLES, dp, [0, 1.0, 0], 0, 0, dFlash);
+  draw(dummyHeadB,  36, gl.TRIANGLES, dp, [0, 2.08, 0], 0, 0, dFlash);
+  draw(armB,        36, gl.TRIANGLES, dp, [-0.71, 2.0, 0], 0, 0, dFlash);
+  draw(armB,        36, gl.TRIANGLES, dp, [0.71, 2.0, 0], 0, 0, dFlash);
+  draw(legB,        36, gl.TRIANGLES, dp, [-0.24, 1.0, 0], 0, 0, dFlash);
+  draw(legB,        36, gl.TRIANGLES, dp, [0.24, 1.0, 0], 0, 0, dFlash);
+
+  // วาดตัวละครผู้เล่น
   const sw = Math.sin(wt) * 0.65, p = [px, 0, pz];
-  draw(torsoB, 36, gl.TRIANGLES, p, [0, 1.0, 0], rotY);
+  const isPunching = punchTimer > 0;
+  // แขนขวาชูขึ้น 90 องศา (-1.57 rad) และยื่นไปข้างหน้าตอนต่อย!
+  const rightArmSwing = isPunching ? -1.57 : sw;
+  const rightArmPos   = isPunching ? [0.71, 2.0, -0.45] : [0.71, 2.0, 0];
+  const bodyTurn      = isPunching ? rotY + 0.3 : rotY; // บิดตัวส่งแรงหมัด
+
+  draw(torsoB, 36, gl.TRIANGLES, p, [0, 1.0, 0], bodyTurn);
   draw(headB,  36, gl.TRIANGLES, p, [0, 2.08, 0], rotY);
-  draw(armB,   36, gl.TRIANGLES, p, [-0.71, 2.0, 0], rotY, -sw);
-  draw(armB,   36, gl.TRIANGLES, p, [0.71, 2.0, 0], rotY, sw);
+  draw(armB,   36, gl.TRIANGLES, p, [-0.71, 2.0, 0], bodyTurn, isPunching ? 0.5 : -sw);
+  draw(armB,   36, gl.TRIANGLES, p, rightArmPos, bodyTurn, rightArmSwing);
   draw(legB,   36, gl.TRIANGLES, p, [-0.24, 1.0, 0], rotY, sw);
   draw(legB,   36, gl.TRIANGLES, p, [0.24, 1.0, 0], rotY, -sw);
+
+  // วาดเอฟเฟกต์คลื่นลมตอนออกหมัด
+  if (punchTimer > 8) {
+    draw(fxB, 36, gl.TRIANGLES, p, [0.5, 1.6, -1.5], rotY);
+  }
 
   requestAnimationFrame(loop);
 }
